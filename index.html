@@ -85,7 +85,7 @@ table.hs tr:nth-child(1) td{color:#ffd65a}
 </div>
 
 <div id="msg" class="ui panel"></div>
-<div id="sig" class="ui">autor Adam Bryks 2026 · v1.00</div>
+<div id="sig" class="ui">autor Adam Bryks 2026 · v1.01</div>
 <script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -517,11 +517,11 @@ function genLevel(L){
   const ng=Math.min(22,3+Math.floor(L*0.75));
   const g=Array.from({length:N},()=>Array(N).fill(null));
   const cells=[];
-  const okRun=(r,c,k)=>{ // czy nie tworzy od razu trójki
-    const same=(rr,cc)=>inField(rr,cc)&&g[rr][cc]&&g[rr][cc].col===k;
-    let h=1; for(let x=c-1;same(r,x);x--)h++; for(let x=c+1;same(r,x);x++)h++;
-    let v=1; for(let y=r-1;same(y,c);y--)v++; for(let y=r+1;same(y,c);y++)v++;
-    return h<3&&v<3;
+  const okRun=(r,c,k)=>{ // czy nie tworzy od razu grupy 3 kamieni (prosto albo w L)
+    const seen=new Set([r*N+c]), st=[[r,c]]; let n=0;
+    while(st.length){ const [y,x]=st.pop(); n++; if(n>=3) return false;
+      for(const [dr,dc] of DIRS){ const yy=y+dr, xx=x+dc; if(!inField(yy,xx)||seen.has(yy*N+xx)) continue; const o=g[yy][xx]; if(o&&o.col===k){ seen.add(yy*N+xx); st.push([yy,xx]); } } }
+    return true;
   };
   const lo=L<6?2:1, hi=L<6?7:8;
   let start=[lo+rnd.int(hi-lo+1),lo+rnd.int(hi-lo+1)];
@@ -562,7 +562,7 @@ function startLevel(L, fresh){
   setProgress(L%LEVELS_PER_PYR,false);
   state='play'; updHud();
   showBanner(`ETAP ${L%LEVELS_PER_PYR+1}`);
-  const tips=['Kliknij kamień przy krawędzi pola – poleci do środka.','Ułóż 3 takie same kamienie w linii, żeby zniknęły.','Kamień ze strzałką możesz przesunąć dalej w jej kierunku.','Usuń wszystkie świecące hieroglify, a etap jest ukończony.'];
+  const tips=['Kliknij kamień przy krawędzi pola – poleci do środka.','Ułóż 3 takie same kamienie obok siebie (w linii albo w kształcie L), żeby zniknęły.','Kamień ze strzałką możesz przesunąć dalej w jej kierunku.','Usuń wszystkie świecące hieroglify, a etap jest ukończony.'];
   if(L<2) showTip(tips[L*2]+'<br>'+tips[L*2+1]); else if(L===2) showTip(tips[2]+'<br>'+tips[3]);
 }
 
@@ -589,9 +589,15 @@ function simulate(mv,G){
   return {ok:true,from:[r,c],to:[sr,sc],dir:d,steps};
 }
 function findMatches(G){
-  const del=new Set();
-  for(let r=0;r<N;r++){ let c=0; while(c<N){ const b=G[r][c]; if(!b){c++;continue;} let e=c+1; while(e<N&&G[r][e]&&G[r][e].col===b.col) e++; if(e-c>=3) for(let x=c;x<e;x++) del.add(r*N+x); c=e; } }
-  for(let c=0;c<N;c++){ let r=0; while(r<N){ const b=G[r][c]; if(!b){r++;continue;} let e=r+1; while(e<N&&G[e][c]&&G[e][c].col===b.col) e++; if(e-r>=3) for(let y=r;y<e;y++) del.add(y*N+c); r=e; } }
+  // usuwane są wszystkie połączone grupy (także w kształcie L, T itp.) z co najmniej 3 kamieni tego samego koloru
+  const del=new Set(), seen=new Set();
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    const b=G[r][c]; if(!b||seen.has(r*N+c)) continue;
+    const grp=[], st=[[r,c]]; seen.add(r*N+c);
+    while(st.length){ const [y,x]=st.pop(); grp.push(y*N+x);
+      for(const [dr,dc] of DIRS){ const yy=y+dr, xx=x+dc; if(!inField(yy,xx)||seen.has(yy*N+xx)) continue; const o=G[yy][xx]; if(o&&o.col===b.col){ seen.add(yy*N+xx); st.push([yy,xx]); } } }
+    if(grp.length>=3) grp.forEach(id=>del.add(id));
+  }
   return del;
 }
 function allMoves(){
@@ -850,7 +856,7 @@ btn('tStart',()=>{ audio(); newGame(0); });
 btn('tRules',()=>{ audio(); showMsg(`<h1>ZASADY</h1><ul class="list">
   <li>Na środku leżą świecące <b>hieroglify</b> w złotych ramkach. Usuń je wszystkie, a etap jest ukończony.</li>
   <li>Kliknij kamień przy krawędzi pola, a <b>wjedzie do środka</b> i zatrzyma się na pierwszym kamieniu. Zielona ścieżka pokazuje, dokąd poleci.</li>
-  <li><b>3 lub więcej</b> takich samych kamieni w linii (poziomo albo pionowo) znika. Za więcej kamieni są większe punkty.</li>
+  <li><b>3 lub więcej</b> takich samych kamieni, które się stykają, znika – w linii albo złamane, np. w kształcie <b>L</b>. Za więcej kamieni są większe punkty.</li>
   <li>Wstrzelony kamień ma <b>strzałkę</b>, więc możesz go kliknąć i przesunąć dalej w tę stronę.</li>
   <li>Kamień nie może wylecieć za pole. Taki ruch jest czerwony i nie wolno go zrobić.</li>
   <li>Gdy nie ma już ruchów, cofnij (3 razy na etap) albo zacznij etap od nowa (kosztuje życie ☥).</li>
