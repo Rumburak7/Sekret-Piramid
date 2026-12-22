@@ -85,7 +85,7 @@ table.hs tr:nth-child(1) td{color:#ffd65a}
 </div>
 
 <div id="msg" class="ui panel"></div>
-<div id="sig" class="ui">autor Adam Bryks 2026 · v1.01</div>
+<div id="sig" class="ui">autor Adam Bryks 2026 · v1.02</div>
 <script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -300,7 +300,7 @@ function tierMesh(k){
 function setProgress(n,animateLast){
   progTiers.forEach(t=>progPyr.remove(t)); progTiers=[];
   for(let k=0;k<n;k++){ const m=tierMesh(k); progPyr.add(m); progTiers.push(m);
-    if(animateLast && k===n-1){ const y=m.position.y; m.position.y=y+8; tween(0.9,e=>{ m.position.y=y+8*(1-e*e); },()=>{ m.position.y=y; sThud(); burst(new THREE.Vector3(progPyr.position.x,y,progPyr.position.z),0xe8c080,40,4); }); }
+    if(animateLast && k===n-1){ const y=m.position.y; m.position.y=y+8; tween(0.9,e=>{ m.position.y=y+8*(1-e*e); },()=>{ m.position.y=y; sThud(); const top=k===LEVELS_PER_PYR-1; burst(new THREE.Vector3(progPyr.position.x,y+(top?0.4:0.2),progPyr.position.z),top?0xffd65a:0xffc070,top?120:50,top?6:4); if(top) capLanded(y); }); }
   }
 }
 
@@ -455,6 +455,59 @@ function updateFlames(dt){
   fGeo.attributes.position.needsUpdate=true; fGeo.attributes.color.needsUpdate=true;
 }
 
+
+// ---------- fajerwerki ----------
+const WMAX=2600; const wGeo=new THREE.BufferGeometry();
+const wPos=new Float32Array(WMAX*3), wCol=new Float32Array(WMAX*3), wVel=new Float32Array(WMAX*3), wLife=new Float32Array(WMAX), wMax=new Float32Array(WMAX), wBase=new Float32Array(WMAX*3);
+for(let i=0;i<WMAX;i++) wPos[i*3+1]=-999;
+wGeo.setAttribute('position',new THREE.BufferAttribute(wPos,3)); wGeo.setAttribute('color',new THREE.BufferAttribute(wCol,3));
+const fwPts=new THREE.Points(wGeo,new THREE.PointsMaterial({size:0.75,map:pTex,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+fwPts.frustumCulled=false; fwPts.renderOrder=5; scene.add(fwPts);
+let wNext=0; const rockets=[];
+function spawnW(x,y,z,vx,vy,vz,color,life){ const i=wNext; wNext=(wNext+1)%WMAX; wPos[i*3]=x; wPos[i*3+1]=y; wPos[i*3+2]=z; wVel[i*3]=vx; wVel[i*3+1]=vy; wVel[i*3+2]=vz; const c=new THREE.Color(color); wBase[i*3]=c.r; wBase[i*3+1]=c.g; wBase[i*3+2]=c.b; wLife[i]=wMax[i]=life; }
+const FW_COLS=[0xffd65a,0xff5a3a,0x5ad0ff,0x7dff8a,0xff7ae0,0xfff4d0,0xffa030];
+function rocket(x,z,h,color){
+  rockets.push({x,y:0.5,z,vy:13+Math.random()*3,top:h||(8+Math.random()*4),col:color??FW_COLS[Math.floor(Math.random()*FW_COLS.length)]});
+  sWhistle();
+}
+function explode(x,y,z,col){
+  const n=110, col2=Math.random()<.5?0xfff4d0:col;
+  for(let k=0;k<n;k++){ // kula
+    const u=Math.random()*2-1, a=Math.random()*Math.PI*2, r=Math.sqrt(1-u*u), sp=5+Math.random()*1.5;
+    spawnW(x,y,z,Math.cos(a)*r*sp,u*sp+1,Math.sin(a)*r*sp,k%4===0?col2:col,1.3+Math.random()*0.7);
+  }
+  sBoom();
+}
+function updateFireworks(dt){
+  for(let i=rockets.length-1;i>=0;i--){ const r=rockets[i]; r.y+=r.vy*dt; r.vy-=3*dt;
+    spawnW(r.x+(Math.random()-.5)*.1,r.y,r.z+(Math.random()-.5)*.1,(Math.random()-.5)*.4,-1,(Math.random()-.5)*.4,0xffc070,0.45);
+    if(r.y>=r.top||r.vy<2){ explode(r.x,r.y,r.z,r.col); rockets.splice(i,1); } }
+  for(let i=0;i<WMAX;i++){
+    if(wLife[i]<=0) continue;
+    wLife[i]-=dt; if(wLife[i]<=0){ wPos[i*3+1]=-999; continue; }
+    const drag=Math.pow(0.35,dt); wVel[i*3]*=drag; wVel[i*3+1]=wVel[i*3+1]*drag-3.2*dt; wVel[i*3+2]*=drag;
+    wPos[i*3]+=wVel[i*3]*dt; wPos[i*3+1]+=wVel[i*3+1]*dt; wPos[i*3+2]+=wVel[i*3+2]*dt;
+    const k=wLife[i]/wMax[i], tw=k<0.35?(Math.random()<.5?1:0.2):1; // migotanie na końcu
+    wCol[i*3]=wBase[i*3]*k*tw; wCol[i*3+1]=wBase[i*3+1]*k*tw; wCol[i*3+2]=wBase[i*3+2]*k*tw;
+  }
+  wGeo.attributes.position.needsUpdate=true; wGeo.attributes.color.needsUpdate=true;
+}
+// słup światła i blask czubka po zbudowaniu piramidy
+const beam=(function(){ const g=new THREE.CylinderGeometry(0.15,0.8,40,24,1,true); g.translate(0,20,0);
+  const cv=mkCanvas(4,128), x=cv.getContext('2d'); const gr=x.createLinearGradient(0,0,0,128); gr.addColorStop(0,'rgba(255,230,140,0)'); gr.addColorStop(.6,'rgba(255,220,120,.6)'); gr.addColorStop(1,'rgba(255,250,210,1)'); x.fillStyle=gr; x.fillRect(0,0,4,128);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:texFrom(cv),transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+  m.visible=false; scene.add(m); return m; })();
+let capGlow=0, pyrShow=0;
+function capLanded(y){
+  const P=progPyr.position;
+  beam.position.set(P.x,P.y+y+0.5,P.z); beam.visible=true; beam.scale.set(0.2,1,0.2);
+  tween(3.6,k=>{ const s=k<0.15?k/0.15:1; beam.scale.set(0.2+s*0.8,1,0.2+s*0.8); beam.material.opacity=(k<0.15?k/0.15:1-(k-0.15)/0.85)*0.5; },()=>{ beam.visible=false; });
+  capGlow=4; sChoir();
+  for(let k=0;k<14;k++) wait(0.25+k*0.22,()=>{ rocket(P.x-12+Math.random()*16, P.z-8-Math.random()*8, 8+Math.random()*5); });
+  // złoty deszcz z czubka
+  for(let k=0;k<5;k++) wait(k*0.3,()=>{ for(let j=0;j<40;j++){ const a=Math.random()*Math.PI*2, sp=1.5+Math.random()*2.5; spawnW(P.x,P.y+y+0.9,P.z,Math.cos(a)*sp,3+Math.random()*3,Math.sin(a)*sp,0xffd65a,1.6+Math.random()); } });
+}
+
 // ---------- animacje (tweens) ----------
 const tweens=[];
 function tween(dur,upd,done){ tweens.push({t:0,dur,upd,done}); }
@@ -485,6 +538,9 @@ function sMatch(n,combo){ if(!audio()) return; const t=AC.currentTime; for(let i
 function sGlyph(){ if(!audio()) return; const t=AC.currentTime; [1,2.76,5.4].forEach((m,i)=>tone(587*m,t,1.3-i*0.3,'sine',0.16/(i+1))); noise(t,0.6,0.06,6000,9000,2); }
 function sWin(){ if(!audio()) return; const t=AC.currentTime; [0,2,4,5,7,9,11,14].forEach((s,i)=>{ tone(hz(s,293.66),t+i*0.11,0.5,'triangle',0.22); tone(hz(s,146.83),t+i*0.11,0.5,'sawtooth',0.04); }); [0,4,7].forEach(s=>tone(hz(s+14,146.83),t+0.95,1.4,'triangle',0.18)); }
 function sLose(){ if(!audio()) return; const t=AC.currentTime; [7,5,4,1,0].forEach((s,i)=>tone(hz(s,220),t+i*0.18,0.5,'triangle',0.2)); }
+function sWhistle(){ if(!audio()) return; const t=AC.currentTime; tone(900,t,0.7,'sine',0.05,null,2400); noise(t,0.6,0.05,3000,6000,3); }
+function sBoom(){ if(!audio()) return; const t=AC.currentTime; noise(t,0.9,0.35,900,120,0.7); tone(90,t,0.5,'sine',0.35,null,40); noise(t+0.15,1.0,0.06,5000,8000,1.5); }
+function sChoir(){ if(!audio()) return; const t=AC.currentTime; [0,4,7,11].forEach((s,i)=>{ const f=hz(s,146.83); [1,1.003,0.997].forEach(d=>tone(f*d,t+i*0.05,3.2,'sawtooth',0.03)); }); [0,2,4,7].forEach((s,i)=>tone(hz(s+7,293.66),t+0.4+i*0.25,1.4,'triangle',0.14)); }
 function sClick(){ if(!audio()) return; tone(880,AC.currentTime,0.06,'triangle',0.12); }
 // muzyka w tle: bordun + melodia „lutni”
 let musicTimer=null;
@@ -675,12 +731,14 @@ function levelComplete(){
   sWin();
   const inPyr=levelIdx%LEVELS_PER_PYR;
   setProgress(inPyr+1,true);
-  // fajerwerki
-  for(let k=0;k<6;k++) wait(k*0.18,()=>burst(new THREE.Vector3((Math.random()-.5)*10,1,(Math.random()-.5)*10),[0xffd65a,0xff9a3a,0xfff0c0][k%3],50,4));
   const pyrDone=inPyr===LEVELS_PER_PYR-1;
+  // fajerwerki nad planszą
+  for(let k=0;k<6;k++) wait(k*0.18,()=>burst(new THREE.Vector3((Math.random()-.5)*10,1,(Math.random()-.5)*10),[0xffd65a,0xff9a3a,0xfff0c0][k%3],50,4));
+  if(!pyrDone){ for(let k=0;k<3;k++) wait(0.2+k*0.35,()=>rocket((Math.random()-.5)*10,(Math.random()-.5)*8-2)); }
+  else { pyrShow=6.2; }
   if(pyrDone){ lives=Math.min(6,lives+1); }
   saveMax(levelIdx+1);
-  wait(1.4,()=>{
+  wait(pyrDone?6.4:2.2,()=>{
     showMsg(`<h1>${pyrDone?'PIRAMIDA ZBUDOWANA!':'ETAP UKOŃCZONY!'}</h1>
       <p>${PYR_NAMES[Math.floor(levelIdx/LEVELS_PER_PYR)%PYR_NAMES.length]} · etap ${inPyr+1} z ${LEVELS_PER_PYR}</p>
       <p>Premia: <b>+${bonus}</b> ${undoLeft? `(w tym ${undoLeft*100} za niewykorzystane cofnięcia)`:''}</p>
@@ -775,15 +833,19 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{ e.preventDefault(); camDist=Math.max(16,Math.min(34,camDist+Math.sign(e.deltaY)*1.2)); },{passive:false});
 
 // ---------- kamera ----------
-let camAz=0, camEl=0.86, camDist=25;
+let camAz=0, camEl=0.86, camDist=25, pyrShowBlend=0;
 const camTarget=new THREE.Vector3(0.8,-0.2,0.6);
 function placeCamera(t){
   let az=camAz, el=camEl, dist=camDist;
   if(state==='title'){ az=Math.sin(t*0.12)*0.6; el=0.62+Math.sin(t*0.09)*0.06; dist=27; }
   else { az+=Math.sin(t*0.25)*0.012; }
   const asp=camera.aspect; const k=asp<1.6? (1.6/asp):1; dist*=k;
-  camera.position.set(camTarget.x+Math.sin(az)*Math.cos(el)*dist, camTarget.y+Math.sin(el)*dist, camTarget.z+Math.cos(az)*Math.cos(el)*dist);
-  camera.lookAt(camTarget);
+  let tg=camTarget;
+  if(pyrShowBlend>0.001){ const b=pyrShowBlend*pyrShowBlend*(3-2*pyrShowBlend);
+    tg=camTarget.clone().lerp(new THREE.Vector3(progPyr.position.x-3,5.5,progPyr.position.z-2),b);
+    az=az+(0.45+Math.sin(t*0.45)*0.2-az)*b; el=el+(0.2-el)*b; dist=dist+(27-dist)*b; }
+  camera.position.set(tg.x+Math.sin(az)*Math.cos(el)*dist, tg.y+Math.sin(el)*dist, tg.z+Math.cos(az)*Math.cos(el)*dist);
+  camera.lookAt(tg);
 }
 
 // ---------- HUD i okna ----------
@@ -895,7 +957,9 @@ window.addEventListener('resize',resize); resize();
 const clock=new THREE.Clock(); let TIME=0;
 function frame(dt,noRender){
   TIME+=dt;
-  updateTweens(dt); updateParticles(dt); updateFlames(dt);
+  updateTweens(dt); updateParticles(dt); updateFlames(dt); updateFireworks(dt);
+  if(pyrShow>0){ pyrShow-=dt; pyrShowBlend=Math.min(1,pyrShowBlend+dt*0.9); if(pyrShow<=0.9) pyrShowBlend=Math.max(0,pyrShowBlend-dt*1.6); } else pyrShowBlend=Math.max(0,pyrShowBlend-dt*1.2);
+  if(capGlow>0){ capGlow-=dt; capMat.emissive.setRGB(1,0.75,0.25); capMat.emissiveIntensity=0.5+Math.min(1,Math.max(0,capGlow))*0.5*(0.7+0.3*Math.sin(TIME*20)); } else { capMat.emissive.setHex(0x6a4200); capMat.emissiveIntensity=1; }
   torches.forEach(t=>{ t.light.intensity=12+Math.sin(TIME*13+t.phase)*2.2+Math.sin(TIME*7.3+t.phase*2)*1.8+Math.random()*1.2; });
   const pulse=0.22+Math.sin(TIME*3)*0.12; MATS.forEach(m=>{ m.gtop.emissiveIntensity=pulse; m.gside.emissiveIntensity=pulse*0.6; });
   glowMat.opacity=0.45+Math.sin(TIME*3)*0.2;
@@ -911,7 +975,7 @@ toTitle();
 loop();
 
 // dostęp testowy
-window.T={ get state(){return state;}, get grid(){return grid;}, get lanes(){return lanes;}, allMoves, doMove, simulate, startLevel:(L)=>{newGame(L);}, frame, tick(dt){frame(dt,true);}, stop(){running=false;}, get glyphsLeft(){return glyphsLeft;}, get score(){return score;}, camera, setCam(a,e,d){camAz=a;camEl=e;camDist=d;}, hint, undo, get busy(){return busy;}, genLevel };
+window.T={ get state(){return state;}, get grid(){return grid;}, get lanes(){return lanes;}, allMoves, doMove, simulate, startLevel:(L)=>{newGame(L);}, frame, tick(dt){frame(dt,true);}, stop(){running=false;}, get glyphsLeft(){return glyphsLeft;}, get score(){return score;}, camera, setCam(a,e,d){camAz=a;camEl=e;camDist=d;}, hint, undo, get busy(){return busy;}, genLevel, rocket, levelComplete:()=>{levelComplete();}, setLevel(L){levelIdx=L;} };
 
 </script>
 </body>
