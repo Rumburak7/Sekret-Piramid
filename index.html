@@ -85,7 +85,7 @@ table.hs tr:nth-child(1) td{color:#ffd65a}
 </div>
 
 <div id="msg" class="ui panel"></div>
-<div id="sig" class="ui">autor Adam Bryks 2026 · v1.05</div>
+<div id="sig" class="ui">autor Adam Bryks 2026 · v1.06</div>
 <script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -324,9 +324,9 @@ const pyrPieces=[]; let pyrCap=null, pyrGhost=null, pyrReady=false, pyrPending=n
 const pyrCapMat=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide});
 (function(){
   // miękki cień na piasku
-  const cv=mkCanvas(128,128), g=cv.getContext('2d'); const gr=g.createRadialGradient(64,64,4,64,64,63); gr.addColorStop(0,'rgba(40,15,0,.45)'); gr.addColorStop(.6,'rgba(40,15,0,.25)'); gr.addColorStop(1,'rgba(40,15,0,0)'); g.fillStyle=gr; g.fillRect(0,0,128,128);
-  const geo=new THREE.PlaneGeometry(11,5.2); geo.rotateX(-Math.PI/2);
-  const sh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:texFrom(cv),transparent:true,depthWrite:false})); sh.position.set(progPyr.position.x,-1.14,progPyr.position.z+0.6); scene.add(sh);
+  const cv=mkCanvas(128,128), g=cv.getContext('2d'); const gr=g.createRadialGradient(64,64,4,64,64,63); gr.addColorStop(0,'rgba(30,10,0,.75)'); gr.addColorStop(.55,'rgba(30,10,0,.5)'); gr.addColorStop(.8,'rgba(30,10,0,.18)'); gr.addColorStop(1,'rgba(30,10,0,0)'); g.fillStyle=gr; g.fillRect(0,0,128,128);
+  const geo=new THREE.PlaneGeometry(11.5,5.2); geo.rotateX(-Math.PI/2);
+  const sh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:texFrom(cv),transparent:true,depthWrite:false})); sh.position.set(progPyr.position.x,-1.14,progPyr.position.z-0.2); sh.renderOrder=1; scene.add(sh);
   const imgs=PYR_PARTS.map(()=>new Image()); let left=imgs.length;
   const done=()=>{
     const gcv=mkCanvas(PYR_W,PYR_H), gg=gcv.getContext('2d');
@@ -341,7 +341,7 @@ const pyrCapMat=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,t
       if(i===PYR_PARTS.length-1) pyrCap=m; else pyrPieces.push(m);
     });
     pyrGhost=new THREE.Mesh(new THREE.PlaneGeometry(PYR_W*PYR_SCALE,PYR_H*PYR_SCALE),new THREE.MeshBasicMaterial({map:texFrom(gcv),transparent:true,opacity:0.16,depthWrite:false,toneMapped:false,side:THREE.DoubleSide}));
-    pyrGhost.position.set(0,PYR_H*PYR_SCALE/2,0); pyrGhost.renderOrder=9; progPyr.add(pyrGhost);
+    pyrGhost.position.set(0,PYR_H*PYR_SCALE/2,0); pyrGhost.renderOrder=9; pyrGhost.visible=false; // bez zarysu niezbudowanych pięter
     pyrReady=true; if(pyrPending){ const p=pyrPending; pyrPending=null; setProgress(p[0],p[1]); }
   };
   imgs.forEach((im,i)=>{ im.onload=()=>{ if(--left===0) done(); }; im.src=PYR_PARTS[i].src; });
