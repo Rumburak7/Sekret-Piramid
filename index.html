@@ -85,7 +85,7 @@ table.hs tr:nth-child(1) td{color:#ffd65a}
 </div>
 
 <div id="msg" class="ui panel"></div>
-<div id="sig" class="ui">autor Adam Bryks 2026 · v1.06</div>
+<div id="sig" class="ui">autor Adam Bryks 2026 · v1.07</div>
 <script>
 console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
@@ -104,7 +104,8 @@ const DIRS = [[-1,0],[0,1],[1,0],[0,-1]]; // 0 góra,1 prawo,2 dół,3 lewo (r,c
 const SIDE_DIR = [2,3,0,1];               // strona 0=góra strzela w dół, 1=prawa w lewo, 2=dół w górę, 3=lewa w prawo
 const COLORS = [0xd8402f,0x2f6fe0,0x2fae4e,0xe8b420,0x9446d8,0x18b8b0];
 const COLNAMES = ['czerwony','niebieski','zielony','złoty','fioletowy','turkusowy'];
-const PYR_NAMES = ['Piramida Słońca','Piramida Księżyca','Piramida Gwiazd','Piramida Nilu','Piramida Pustyni','Piramida Wieczności'];
+const PYR_NAMES = ['Piramida Słońca','Piramida Księżyca','Piramida Gwiazd','Piramida Nilu','Piramida Pustyni','Piramida Wieczności','Piramida Oazy','Piramida Skarabeusza','Piramida Sfinksa','Piramida Burzy','Piramida Złota','Piramida Tajemnic'];
+const GRANITE_FROM=60; // od 7. piramidy pojawiają się granitowe bloki-przeszkody
 
 // ---------- losowanie z ziarnem ----------
 function RNG(seed){ this.s = seed>>>0; }
@@ -428,6 +429,13 @@ const MATS=COLORS.map((c,k)=>{
   const gside=new THREE.MeshStandardMaterial({color:0xffc94a,roughness:.28,metalness:.85,emissive:0x8a5200,emissiveIntensity:0.15});
   return {side,top,gtop,gside};
 });
+const GRANITE=(function(){
+  const cv=mkCanvas(256,256), g=cv.getContext('2d'); g.fillStyle='#5d5a58'; g.fillRect(0,0,256,256);
+  const rnd=new RNG(99); for(let i=0;i<5000;i++){ const v=rnd.next(); g.fillStyle=v<.35?'rgba(20,20,20,.5)':v<.7?'rgba(200,195,190,.35)':'rgba(140,90,80,.3)'; g.fillRect(rnd.next()*256,rnd.next()*256,2+rnd.next()*3,2+rnd.next()*3); }
+  g.strokeStyle='rgba(20,20,20,.6)'; g.lineWidth=10; g.strokeRect(20,20,216,216);
+  const t=texFrom(cv); t.repeat.set(1/BRICK_S,1/BRICK_S); t.offset.set(.5,.5);
+  return {top:new THREE.MeshStandardMaterial({map:t,roughness:.85,metalness:.05}), side:new THREE.MeshStandardMaterial({color:0x55524f,roughness:.9})};
+})();
 // strzałka kierunku
 const arrowGeo=(function(){ const s=new THREE.Shape(); s.moveTo(0,0.3); s.lineTo(0.2,0.02); s.lineTo(0.07,0.02); s.lineTo(0.07,-0.22); s.lineTo(-0.07,-0.22); s.lineTo(-0.07,0.02); s.lineTo(-0.2,0.02); s.closePath(); const g=new THREE.ShapeGeometry(s); g.rotateX(-Math.PI/2); return g; })();
 const arrowMat=new THREE.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:.92,depthWrite:false});
@@ -435,7 +443,7 @@ const DIR_ROT=[0,-Math.PI/2,Math.PI,Math.PI/2];
 
 const brickMeshes=[]; // do raycastu
 function makeBrick(b){
-  const mm=MATS[b.col];
+  const mm=b.col<0?GRANITE:MATS[b.col];
   const mesh=new THREE.Mesh(brickGeo,b.glyph?[mm.gtop,mm.gside]:[mm.top,mm.side]);
   mesh.castShadow=true; mesh.receiveShadow=true;
   mesh.userData.b=b; b.mesh=mesh; scene.add(mesh); brickMeshes.push(mesh);
@@ -647,6 +655,13 @@ function genLevel(L){
     if(!okRun(r,c,k)) continue;
     g[r][c]={col:k,glyph:true,dir:null}; cells.push([r,c]);
   }
+  // granitowe bloki (przeszkody) od 7. piramidy
+  if(L>=GRANITE_FROM){
+    const ngr=Math.min(8,2+Math.floor((L-GRANITE_FROM)/6)); let placed=0, gg=0;
+    while(placed<ngr && gg++<500){ const r=1+rnd.int(8), c=1+rnd.int(8); if(g[r][c]) continue;
+      if(DIRS.some(([dr,dc])=>{ const o=inField(r+dr,c+dc)&&g[r+dr][c+dc]; return o&&o.glyph; })) continue;
+      g[r][c]={col:-1,glyph:false,dir:null}; placed++; }
+  }
   const ln=[]; for(let s=0;s<4;s++){ ln.push([]); for(let i=0;i<N;i++){ const a=[]; for(let d=0;d<DEPTH;d++) a.push({col:rnd.int(ncol),glyph:false,dir:null}); ln[s].push(a); } }
   return {grid:g,lanes:ln,ncol,rngSeed:(rnd.s+12345)>>>0};
 }
@@ -675,6 +690,7 @@ function startLevel(L, fresh){
   showBanner(`ETAP ${L%LEVELS_PER_PYR+1}`);
   const tips=['Kliknij kamień przy krawędzi pola – poleci do środka.','Ułóż 3 takie same kamienie obok siebie (w linii albo w kształcie L), żeby zniknęły.','Kamień ze strzałką możesz przesunąć dalej w jej kierunku.','Usuń wszystkie świecące hieroglify, a etap jest ukończony.'];
   if(L<2) showTip(tips[L*2]+'<br>'+tips[L*2+1]); else if(L===2) showTip(tips[2]+'<br>'+tips[3]);
+  else if(L===GRANITE_FROM) showTip('Nowość: szare <b>granitowe bloki</b>. Nie znikają i nie da się ich ruszyć – są przeszkodą, na której kamienie się zatrzymują.');
 }
 
 // ruch: {type:'lane',side,i} lub {type:'cell',r,c}
@@ -703,7 +719,7 @@ function findMatches(G){
   // usuwane są wszystkie połączone grupy (także w kształcie L, T itp.) z co najmniej 3 kamieni tego samego koloru
   const del=new Set(), seen=new Set();
   for(let r=0;r<N;r++) for(let c=0;c<N;c++){
-    const b=G[r][c]; if(!b||seen.has(r*N+c)) continue;
+    const b=G[r][c]; if(!b||b.col<0||seen.has(r*N+c)) continue;
     const grp=[], st=[[r,c]]; seen.add(r*N+c);
     while(st.length){ const [y,x]=st.pop(); grp.push(y*N+x);
       for(const [dr,dc] of DIRS){ const yy=y+dr, xx=x+dc; if(!inField(yy,xx)||seen.has(yy*N+xx)) continue; const o=G[yy][xx]; if(o&&o.col===b.col){ seen.add(yy*N+xx); st.push([yy,xx]); } } }
@@ -978,12 +994,13 @@ btn('tRules',()=>{ audio(); showMsg(`<h1>ZASADY</h1><ul class="list">
   <li>Kamień nie może wylecieć za pole. Taki ruch jest czerwony i nie wolno go zrobić.</li>
   <li>Gdy nie ma już ruchów, cofnij (3 razy na etap) albo zacznij etap od nowa (kosztuje życie ☥).</li>
   <li>Za każdą ukończoną piramidę (10 etapów) dostajesz dodatkowe życie.</li>
+  <li>Od 7. piramidy na polu leżą szare <b>granitowe bloki</b>. Nie znikają i nie da się ich ruszyć, kamienie się na nich zatrzymują.</li>
   <li>Prawy przycisk myszy obraca kamerę, a kółko przybliża.</li></ul>
   <div class="row"><button class="b big" id="mOk">OK</button></div>`); btn('mOk',hideMsg); });
 btn('tScores',()=>{ audio(); showScores(-1); });
 btn('tPick',()=>{ audio(); const mx=getMax(); const maxP=Math.floor(mx/LEVELS_PER_PYR);
-  let h='<h1>WYBIERZ PIRAMIDĘ</h1><div class="row" style="flex-direction:column;align-items:center">';
-  for(let p=0;p<PYR_NAMES.length;p++){ const ok=p<=maxP; h+=`<button class="b" style="min-width:320px" id="pp${p}" ${ok?'':'disabled'}>${ok?'':'🔒 '}${PYR_NAMES[p]}</button>`; }
+  let h='<h1>WYBIERZ PIRAMIDĘ</h1><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px">';
+  for(let p=0;p<PYR_NAMES.length;p++){ const ok=p<=maxP; h+=`<button class="b" style="min-width:270px" id="pp${p}" ${ok?'':'disabled'}>${ok?'':'🔒 '}${p+1}. ${PYR_NAMES[p]}${p>=6&&ok?' 🪨':''}</button>`; }
   h+='</div><div class="row"><button class="b" id="mMenu">Wróć</button></div>'; showMsg(h);
   for(let p=0;p<=Math.min(maxP,PYR_NAMES.length-1);p++) btn('pp'+p,()=>newGame(p*LEVELS_PER_PYR));
   btn('mMenu',hideMsg); });
